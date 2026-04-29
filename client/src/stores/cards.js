@@ -130,6 +130,23 @@ export const useCardsStore = defineStore('cards', () => {
     }
   }
 
+  const checkDuplicateTitle = async (title, excludeId = null) => {
+    if (!title || !title.trim()) {
+      return { hasDuplicate: false, duplicates: [], count: 0 }
+    }
+    try {
+      const params = { title: title.trim() }
+      if (excludeId) {
+        params.excludeId = excludeId
+      }
+      const response = await axios.get('/api/cards/check-title', { params })
+      return response.data
+    } catch (err) {
+      console.error('检查标题重复失败:', err)
+      return { hasDuplicate: false, duplicates: [], count: 0 }
+    }
+  }
+
   const getCardById = (id) => {
     return cards.value.find(card => card.id === id)
   }
@@ -254,6 +271,7 @@ export const useCardsStore = defineStore('cards', () => {
     fetchCards,
     searchCards,
     autocompleteCards,
+    checkDuplicateTitle,
     getCardById,
     getCardByTitle,
     createCard,
