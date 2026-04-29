@@ -107,3 +107,42 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #a1a1a1;
 }
+
+/* 搜索高亮样式 */
+.mark {
+  @apply bg-yellow-200 px-0.5 rounded font-semibold;
+}
+
+/* 双链链接样式 */
+.markdown-content .wikilink {
+  @apply text-blue-600 hover:text-blue-800 underline cursor-pointer;
+}
+
+.markdown-content .wikilink-missing {
+  @apply text-red-500;
+}
+
+/* 搜索结果高亮 */
+.search-highlight {
+  @apply bg-yellow-100 px-1 rounded;
+}
+
+/* 版本对比样式 */
+.version-diff-added {
+  @apply bg-green-100 text-green-800;
+}
+
+.version-diff-removed {
+  @apply bg-red-100 text-red-800 line-through;
+}
+
+/* 过渡动画 */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
