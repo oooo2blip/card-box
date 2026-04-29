@@ -1,0 +1,239 @@
+<template>
+  <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col">
+      <!-- 头部 -->
+      <div class="p-4 border-b border-gray-200 flex justify-between items-center">
+        <h2 class="text-xl font-semibold text-gray-900">
+          {{ isEdit ? '编辑卡片' : '新建卡片' }}
+        </h2>
+        <button
+          @click="$emit('close')"
+          class="text-gray-400 hover:text-gray-600 text-2xl"
+        >
+          ×
+        </button>
+      </div>
+
+      <!-- 表单 -->
+      <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4">
+        <div class="space-y-4">
+          <!-- 标题 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+              标题 <span class="text-red-500">*</span>
+            </label>
+            <input
+              v-model="formData.title"
+              type="text"
+              required
+              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="请输入卡片标题"
+            />
+          </div>
+
+          <!-- 类型 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+              类型
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="type in cardTypes"
+                :key="type"
+                type="button"
+                @click="formData.type = type"
+                class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
+                :class="[
+                  formData.type === type ? typeActiveClasses[type] : typeInactiveClasses[type]
+                ]"
+              >
+                {{ typeLabels[type] }}
+              </button>
+            </div>
+          </div>
+
+          <!-- 标签 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+              标签
+            </label>
+            <div class="flex flex-wrap gap-2 mb-2">
+              <span
+                v-for="tag in formData.tags"
+                :key="tag"
+                class="inline-flex items-center px-2 py-1 bg-gray-100 text-gray-700 text-sm rounded"
+              >
+                #{{ tag }}
+                <button
+                  type="button"
+                  @click="removeTag(tag)"
+                  class="ml-1 text-gray-400 hover:text-gray-600"
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+            <div class="flex gap-2">
+              <input
+                v-model="newTag"
+                @keyup.enter="addTag"
+                type="text"
+                class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="输入标签后按回车添加"
+              />
+              <button
+                type="button"
+                @click="addTag"
+                class="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700 transition-colors"
+              >
+                添加
+              </button>
+            </div>
+          </div>
+
+          <!-- 内容 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+              内容 (Markdown)
+            </label>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <div class="text-xs text-gray-500 mb-1">编辑</div>
+                <textarea
+                  v-model="formData.content"
+                  rows="12"
+                  class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm"
+                  placeholder="支持 Markdown 语法..."
+                ></textarea>
+              </div>
+              <div>
+                <div class="text-xs text-gray-500 mb-1">预览</div>
+                <div
+                  class="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 h-64 overflow-y-auto markdown-content"
+                  v-html="renderedContent"
+                ></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 收藏和置顶 -->
+          <div class="flex items-center space-x-6">
+            <label class="flex items-center space-x-2 cursor-pointer">
+              <input
+                v-model="formData.is_favorite"
+                type="checkbox"
+                class="w-4 h-4 text-yellow-600 rounded focus:ring-yellow-500"
+              />
+              <span class="text-sm text-gray-700">⭐ 收藏</span>
+            </label>
+            <label class="flex items-center space-x-2 cursor-pointer">
+              <input
+                v-model="formData.is_pinned"
+                type="checkbox"
+                class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+              />
+              <span class="text-sm text-gray-700">📌 置顶</span>
+            </label>
+          </div>
+        </div>
+      </form>
+
+      <!-- 底部操作 -->
+      <div class="p-4 border-t border-gray-200 flex justify-end space-x-3">
+        <button
+          type="button"
+          @click="$emit('close')"
+          class="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 transition-colors"
+        >
+          取消
+        </button>
+        <button
+          @click="handleSubmit"
+          class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+        >
+          {{ isEdit ? '保存修改' : '创建卡片' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+import { useCardsStore } from '../stores/cards'
+import { marked } from 'marked'
+
+const props = defineProps({
+  card: {
+    type: Object,
+    default: null
+  }
+})
+
+const emit = defineEmits(['close', 'save'])
+
+const cardsStore = useCardsStore()
+const cardTypes = computed(() => cardsStore.cardTypes)
+const typeLabels = computed(() => cardsStore.typeLabels)
+
+const isEdit = computed(() => !!props.card)
+const newTag = ref('')
+
+const formData = ref({
+  title: '',
+  content: '',
+  tags: [],
+  type: 'concept',
+  is_favorite: false,
+  is_pinned: false
+})
+
+if (props.card) {
+  formData.value = {
+    title: props.card.title || '',
+    content: props.card.content || '',
+    tags: [...(props.card.tags || [])],
+    type: props.card.type || 'concept',
+    is_favorite: props.card.is_favorite || false,
+    is_pinned: props.card.is_pinned || false
+  }
+}
+
+const renderedContent = computed(() => {
+  if (!formData.value.content) return '<p class="text-gray-400">预览内容将显示在这里...</p>'
+  return marked(formData.value.content)
+})
+
+const typeActiveClasses = {
+  concept: 'bg-blue-600 text-white',
+  idea: 'bg-green-600 text-white',
+  question: 'bg-purple-600 text-white',
+  conclusion: 'bg-orange-600 text-white'
+}
+
+const typeInactiveClasses = {
+  concept: 'bg-blue-50 text-blue-600 hover:bg-blue-100',
+  idea: 'bg-green-50 text-green-600 hover:bg-green-100',
+  question: 'bg-purple-50 text-purple-600 hover:bg-purple-100',
+  conclusion: 'bg-orange-50 text-orange-600 hover:bg-orange-100'
+}
+
+const addTag = () => {
+  const tag = newTag.value.trim()
+  if (tag && !formData.value.tags.includes(tag)) {
+    formData.value.tags.push(tag)
+  }
+  newTag.value = ''
+}
+
+const removeTag = (tag) => {
+  formData.value.tags = formData.value.tags.filter(t => t !== tag)
+}
+
+const handleSubmit = () => {
+  if (!formData.value.title.trim()) {
+    return
+  }
+  emit('save', { ...formData.value })
+}
+</script>
