@@ -23,9 +23,73 @@
               v-model="formData.title"
               type="text"
               required
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              :class="[
+                duplicateCheckResult?.hasDuplicate 
+                  ? 'border-orange-400 bg-orange-50' 
+                  : 'border-gray-300'
+              ]"
               placeholder="请输入卡片标题"
+              @input="checkTitleDuplicate"
             />
+            
+            <div v-if="checkingDuplicate" class="mt-2 flex items-center text-sm text-gray-500">
+              <svg class="animate-spin h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              正在检查标题...
+            </div>
+            
+            <div v-else-if="duplicateCheckResult?.hasDuplicate" class="mt-2 p-3 bg-orange-50 border border-orange-200 rounded-lg">
+              <div class="flex items-start">
+                <span class="text-orange-500 mr-2 mt-0.5">⚠️</span>
+                <div class="flex-1">
+                  <p class="text-sm font-medium text-orange-800 mb-2">
+                    已有 {{ duplicateCheckResult.count }} 张卡片使用相同标题：
+                  </p>
+                  <div class="space-y-2">
+                    <div
+                      v-for="card in duplicateCheckResult.duplicates"
+                      :key="card.id"
+                      class="flex items-center justify-between p-2 bg-white rounded border border-orange-100"
+                    >
+                      <div class="flex items-center space-x-2">
+                        <span
+                          :class="[
+                            'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium',
+                            typeColorClasses[card.type]
+                          ]"
+                        >
+                          {{ typeLabels[card.type] }}
+                        </span>
+                        <span class="text-sm text-gray-900 font-medium">{{ card.title }}</span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <span
+                          v-for="tag in card.tags?.slice(0, 3)"
+                          :key="tag"
+                          class="text-xs text-gray-500"
+                        >
+                          #{{ tag }}
+                        </span>
+                        <span class="text-xs text-gray-400">
+                          {{ formatDate(card.created_at) }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <p class="text-xs text-orange-600 mt-2">
+                    提示：您可以继续创建，建议添加不同的标签或内容来区分它们。
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <div v-else-if="formData.title.trim() && !checkingDuplicate" class="mt-2 flex items-center text-sm text-green-600">
+              <span class="mr-1">✓</span>
+              标题可用
+            </div>
           </div>
 
           <div>
@@ -257,36 +321,63 @@
                   
                   <div
                     v-if="showAutocomplete && autocompleteSuggestions.length > 0"
-                    class="absolute left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-10 max-h-48 overflow-y-auto"
+                    class="absolute left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-10 max-h-64 overflow-y-auto"
                   >
                     <div
                       v-for="(card, index) in autocompleteSuggestions"
                       :key="card.id"
                       @mousedown.prevent="selectSuggestion(card)"
                       :class="[
-                        'px-3 py-2 cursor-pointer border-b border-gray-100 last:border-b-0',
+                        'px-3 py-2.5 cursor-pointer border-b border-gray-100 last:border-b-0',
                         autocompleteHighlightIndex === index ? 'bg-blue-50' : 'hover:bg-gray-50'
                       ]"
                     >
-                      <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-2">
-                          <span
-                            :class="[
-                              'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium',
-                              typeColorClasses[card.type]
-                            ]"
+                      <div class="flex items-start justify-between">
+                        <div class="flex-1 min-w-0">
+                          <div class="flex items-center space-x-2">
+                            <span
+                              :class="[
+                                'inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium shrink-0',
+                                typeColorClasses[card.type]
+                              ]"
+                            >
+                              {{ typeLabels[card.type] }}
+                            </span>
+                            <span class="text-sm font-medium text-gray-900 truncate">{{ card.title }}</span>
+                          </div>
+                          <div class="mt-1 flex items-center gap-2">
+                            <div class="flex items-center gap-1">
+                              <span
+                                v-for="tag in card.tags?.slice(0, 3)"
+                                :key="tag"
+                                class="inline-flex items-center px-1.5 py-0.5 bg-gray-100 text-gray-600 text-xs rounded"
+                              >
+                                #{{ tag }}
+                              </span>
+                              <span
+                                v-if="(card.tags?.length || 0) > 3"
+                                class="text-xs text-gray-400"
+                              >
+                                +{{ card.tags.length - 3 }}
+                              </span>
+                            </div>
+                          </div>
+                          <p
+                            v-if="card.snippet"
+                            class="mt-1 text-xs text-gray-500 truncate"
                           >
-                            {{ typeLabels[card.type] }}
-                          </span>
-                          <span class="text-sm font-medium text-gray-900">{{ card.title }}</span>
+                            {{ card.snippet }}
+                          </p>
                         </div>
-                        <div class="flex items-center gap-1">
+                        <div
+                          v-if="hasDuplicateTitleInSuggestions(card.title)"
+                          class="ml-2 shrink-0"
+                        >
                           <span
-                            v-for="tag in card.tags?.slice(0, 2)"
-                            :key="tag"
-                            class="text-xs text-gray-500"
+                            class="inline-flex items-center px-1.5 py-0.5 bg-orange-100 text-orange-700 text-xs rounded"
+                            title="存在重名卡片，请注意区分"
                           >
-                            #{{ tag }}
+                            重名
                           </span>
                         </div>
                       </div>
@@ -394,6 +485,10 @@ const autocompleteQuery = ref('')
 const autocompleteStartPos = ref(0)
 let autocompleteTimeout = null
 
+const checkingDuplicate = ref(false)
+const duplicateCheckResult = ref(null)
+let titleCheckTimeout = null
+
 const typeColorClasses = {
   concept: 'bg-blue-100 text-blue-800',
   idea: 'bg-green-100 text-green-800',
@@ -419,6 +514,16 @@ const renderedContent = computed(() => {
   content = cardsStore.renderWikiLinks(content, cardsStore.cards)
   return marked(content)
 })
+
+const hasDuplicateTitleInSuggestions = (title) => {
+  if (!autocompleteSuggestions.value || autocompleteSuggestions.value.length < 2) {
+    return false
+  }
+  const count = autocompleteSuggestions.value.filter(
+    c => c.title.toLowerCase() === title.toLowerCase()
+  ).length
+  return count > 1
+}
 
 const typeActiveClasses = {
   concept: 'bg-blue-600 text-white',
@@ -604,5 +709,44 @@ const handleSubmit = () => {
     return
   }
   emit('save', { ...formData.value })
+}
+
+const checkTitleDuplicate = () => {
+  if (titleCheckTimeout) {
+    clearTimeout(titleCheckTimeout)
+  }
+  
+  const title = formData.value.title.trim()
+  if (!title) {
+    duplicateCheckResult.value = null
+    return
+  }
+  
+  checkingDuplicate.value = true
+  
+  titleCheckTimeout = setTimeout(async () => {
+    try {
+      const result = await cardsStore.checkDuplicateTitle(
+        title,
+        isEdit.value ? props.card.id : null
+      )
+      duplicateCheckResult.value = result
+    } catch (err) {
+      console.error('检查标题重复失败:', err)
+      duplicateCheckResult.value = null
+    } finally {
+      checkingDuplicate.value = false
+    }
+  }, 300)
+}
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return ''
+  const date = new Date(dateStr)
+  return date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
+  })
 }
 </script>

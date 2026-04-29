@@ -654,7 +654,47 @@ app.get('/api/search', (req, res) => {
   }
 });
 
-// 卡片标题自动补全 API
+// 检查卡片标题是否重复 API
+app.get('/api/cards/check-title', (req, res) => {
+  try {
+    const { title, excludeId } = req.query;
+    
+    if (!title || !title.trim()) {
+      return res.json({ 
+        hasDuplicate: false, 
+        duplicates: [],
+        count: 0
+      });
+    }
+    
+    const searchTitle = title.trim();
+    let cards = db.getAllCards();
+    
+    if (excludeId) {
+      cards = cards.filter(c => c.id !== excludeId);
+    }
+    
+    const duplicates = cards.filter(c => 
+      c.title.toLowerCase() === searchTitle.toLowerCase()
+    );
+    
+    res.json({
+      hasDuplicate: duplicates.length > 0,
+      duplicates: duplicates.map(c => ({
+        id: c.id,
+        title: c.title,
+        type: c.type,
+        tags: c.tags || [],
+        created_at: c.created_at
+      })),
+      count: duplicates.length
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 卡片标题自动补全 API - 增强版，显示更多信息帮助区分
 app.get('/api/cards/autocomplete', (req, res) => {
   try {
     const { q, limit = 10 } = req.query;
@@ -674,6 +714,11 @@ app.get('/api/cards/autocomplete', (req, res) => {
         if (aStartsWith && !bStartsWith) return -1;
         if (!aStartsWith && bStartsWith) return 1;
         
+        const exactMatchA = a.title.toLowerCase() === searchTerm;
+        const exactMatchB = b.title.toLowerCase() === searchTerm;
+        if (exactMatchA && !exactMatchB) return -1;
+        if (!exactMatchA && exactMatchB) return 1;
+        
         return a.title.localeCompare(b.title);
       });
     }
@@ -682,7 +727,8 @@ app.get('/api/cards/autocomplete', (req, res) => {
       id: c.id,
       title: c.title,
       type: c.type,
-      tags: c.tags || []
+      tags: c.tags || [],
+      snippet: (c.content || '').substring(0, 60) + ((c.content || '').length > 60 ? '...' : '')
     }));
     
     res.json(suggestions);
