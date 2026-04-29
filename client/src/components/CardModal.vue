@@ -1,6 +1,6 @@
 <template>
   <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-    <div class="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col">
+    <div class="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] flex flex-col">
       <!-- 头部 -->
       <div class="p-4 border-b border-gray-200 flex justify-between items-center">
         <h2 class="text-xl font-semibold text-gray-900">
@@ -96,14 +96,163 @@
             <label class="block text-sm font-medium text-gray-700 mb-1">
               内容 (Markdown)
             </label>
+            
+            <!-- 格式工具栏 -->
+            <div class="bg-gray-50 border border-gray-200 border-b-0 rounded-t-lg p-2 flex flex-wrap gap-1">
+              <!-- 文本格式 -->
+              <div class="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  @click="insertFormat('bold')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="加粗 (Ctrl+B)"
+                >
+                  <span class="font-bold text-gray-700">B</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('italic')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="斜体 (Ctrl+I)"
+                >
+                  <span class="italic text-gray-700">I</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('strikethrough')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="删除线"
+                >
+                  <span class="line-through text-gray-700">S</span>
+                </button>
+              </div>
+
+              <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
+
+              <!-- 标题 -->
+              <div class="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  @click="insertFormat('h1')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="一级标题"
+                >
+                  <span class="font-bold text-gray-700">H1</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('h2')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="二级标题"
+                >
+                  <span class="font-bold text-gray-700">H2</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('h3')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="三级标题"
+                >
+                  <span class="font-bold text-gray-700">H3</span>
+                </button>
+              </div>
+
+              <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
+
+              <!-- 列表 -->
+              <div class="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  @click="insertFormat('ul')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="无序列表"
+                >
+                  <span class="text-gray-700">•</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('ol')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="有序列表"
+                >
+                  <span class="text-gray-700">1.</span>
+                </button>
+              </div>
+
+              <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
+
+              <!-- 其他格式 -->
+              <div class="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  @click="insertFormat('quote')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="引用"
+                >
+                  <span class="text-gray-700">"</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('code')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="行内代码"
+                >
+                  <span class="text-gray-700">{'<>'}</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('codeBlock')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="代码块"
+                >
+                  <span class="text-gray-700">{'{}'}</span>
+                </button>
+              </div>
+
+              <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
+
+              <!-- 链接和图片 -->
+              <div class="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  @click="insertFormat('link')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="链接"
+                >
+                  <span class="text-gray-700">🔗</span>
+                </button>
+                <button
+                  type="button"
+                  @click="insertFormat('image')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors"
+                  title="图片"
+                >
+                  <span class="text-gray-700">🖼️</span>
+                </button>
+              </div>
+
+              <!-- 分隔线 -->
+              <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
+              <button
+                type="button"
+                @click="insertFormat('hr')"
+                class="p-2 hover:bg-gray-200 rounded transition-colors"
+                title="分隔线"
+              >
+                <span class="text-gray-700">—</span>
+              </button>
+            </div>
+
             <div class="grid grid-cols-2 gap-4">
               <div>
                 <div class="text-xs text-gray-500 mb-1">编辑</div>
                 <textarea
+                  ref="contentTextarea"
                   v-model="formData.content"
                   rows="12"
-                  class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm"
+                  class="w-full px-4 py-2 border border-gray-300 rounded-b-lg rounded-t-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm resize-none"
                   placeholder="支持 Markdown 语法..."
+                  @keydown="handleKeydown"
                 ></textarea>
               </div>
               <div>
@@ -159,7 +308,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { useCardsStore } from '../stores/cards'
 import { marked } from 'marked'
 
@@ -175,6 +324,8 @@ const emit = defineEmits(['close', 'save'])
 const cardsStore = useCardsStore()
 const cardTypes = computed(() => cardsStore.cardTypes)
 const typeLabels = computed(() => cardsStore.typeLabels)
+
+const contentTextarea = ref(null)
 
 const isEdit = computed(() => !!props.card)
 const newTag = ref('')
@@ -216,6 +367,70 @@ const typeInactiveClasses = {
   idea: 'bg-green-50 text-green-600 hover:bg-green-100',
   question: 'bg-purple-50 text-purple-600 hover:bg-purple-100',
   conclusion: 'bg-orange-50 text-orange-600 hover:bg-orange-100'
+}
+
+const formatMap = {
+  bold: { prefix: '**', suffix: '**' },
+  italic: { prefix: '*', suffix: '*' },
+  strikethrough: { prefix: '~~', suffix: '~~' },
+  h1: { prefix: '# ', suffix: '' },
+  h2: { prefix: '## ', suffix: '' },
+  h3: { prefix: '### ', suffix: '' },
+  ul: { prefix: '- ', suffix: '' },
+  ol: { prefix: '1. ', suffix: '' },
+  quote: { prefix: '> ', suffix: '' },
+  code: { prefix: '`', suffix: '`' },
+  codeBlock: { prefix: '```\n', suffix: '\n```' },
+  link: { prefix: '[', suffix: '](url)' },
+  image: { prefix: '![', suffix: '](url)' },
+  hr: { prefix: '---\n', suffix: '' }
+}
+
+const insertFormat = async (formatType) => {
+  await nextTick()
+  
+  const textarea = contentTextarea.value
+  if (!textarea) return
+
+  const format = formatMap[formatType]
+  if (!format) return
+
+  const start = textarea.selectionStart
+  const end = textarea.selectionEnd
+  const text = formData.value.content
+  const selectedText = text.substring(start, end)
+
+  let newText = ''
+  let newCursorPos = 0
+
+  if (selectedText) {
+    newText = text.substring(0, start) + format.prefix + selectedText + format.suffix + text.substring(end)
+    newCursorPos = start + format.prefix.length + selectedText.length + format.suffix.length
+  } else {
+    newText = text.substring(0, start) + format.prefix + format.suffix + text.substring(end)
+    newCursorPos = start + format.prefix.length
+  }
+
+  formData.value.content = newText
+
+  await nextTick()
+  textarea.focus()
+  textarea.setSelectionRange(newCursorPos, newCursorPos)
+}
+
+const handleKeydown = (e) => {
+  if (e.ctrlKey || e.metaKey) {
+    switch (e.key.toLowerCase()) {
+      case 'b':
+        e.preventDefault()
+        insertFormat('bold')
+        break
+      case 'i':
+        e.preventDefault()
+        insertFormat('italic')
+        break
+    }
+  }
 }
 
 const addTag = () => {

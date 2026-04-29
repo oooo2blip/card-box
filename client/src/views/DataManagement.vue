@@ -197,9 +197,11 @@ import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
 import { useCardsStore } from '../stores/cards'
 import { useRelationsStore } from '../stores/relations'
+import { useToastStore } from '../stores/toast'
 
 const cardsStore = useCardsStore()
 const relationsStore = useRelationsStore()
+const toastStore = useToastStore()
 
 const fileInput = ref(null)
 const selectedFile = ref(null)
@@ -252,9 +254,10 @@ const exportData = async () => {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
+    toastStore.success('数据导出成功！')
   } catch (error) {
     console.error('导出失败:', error)
-    alert('导出失败，请重试')
+    toastStore.error('导出失败，请重试')
   } finally {
     exporting.value = false
   }
@@ -288,7 +291,7 @@ const importData = async () => {
       showImportConfirm.value = true
     } catch (error) {
       console.error('解析文件失败:', error)
-      alert('文件格式错误，请选择有效的 JSON 文件')
+      toastStore.error('文件格式错误，请选择有效的 JSON 文件')
     }
   }
   reader.readAsText(selectedFile.value)
@@ -304,13 +307,13 @@ const executeImport = async () => {
     await axios.post('/api/import', importFileContent)
     await cardsStore.fetchCards()
     await relationsStore.fetchRelations()
-    alert('导入成功！')
+    toastStore.success('数据导入成功！')
     selectedFile.value = null
     importFileContent = null
     importDataPreview.value = null
   } catch (error) {
     console.error('导入失败:', error)
-    alert('导入失败，请重试')
+    toastStore.error('导入失败，请重试')
   } finally {
     importing.value = false
   }
@@ -338,10 +341,10 @@ const executeClear = async () => {
     await axios.post('/api/clear')
     await cardsStore.fetchCards()
     await relationsStore.fetchRelations()
-    alert('数据已清空')
+    toastStore.success('数据已清空！')
   } catch (error) {
     console.error('清空失败:', error)
-    alert('清空失败，请重试')
+    toastStore.error('清空失败，请重试')
   } finally {
     clearing.value = false
   }

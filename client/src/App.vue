@@ -47,6 +47,9 @@
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <router-view />
     </main>
+
+    <!-- Toast 通知 -->
+    <ToastContainer />
   </div>
 </template>
 
@@ -54,6 +57,7 @@
 import { onMounted } from 'vue'
 import { useCardsStore } from './stores/cards'
 import { useRelationsStore } from './stores/relations'
+import ToastContainer from './components/ToastContainer.vue'
 
 const cardsStore = useCardsStore()
 const relationsStore = useRelationsStore()

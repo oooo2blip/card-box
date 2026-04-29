@@ -208,6 +208,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCardsStore } from '../stores/cards'
 import { useRelationsStore } from '../stores/relations'
+import { useToastStore } from '../stores/toast'
 import CardModal from '../components/CardModal.vue'
 import { marked } from 'marked'
 
@@ -215,6 +216,7 @@ const route = useRoute()
 const router = useRouter()
 const cardsStore = useCardsStore()
 const relationsStore = useRelationsStore()
+const toastStore = useToastStore()
 
 const loading = ref(false)
 const showEditModal = ref(false)
@@ -290,12 +292,14 @@ const loadCard = async () => {
 const toggleFavorite = async () => {
   if (card.value) {
     await cardsStore.toggleFavorite(card.value)
+    toastStore.success(card.value.is_favorite ? '已取消收藏' : '已收藏')
   }
 }
 
 const togglePinned = async () => {
   if (card.value) {
     await cardsStore.togglePinned(card.value)
+    toastStore.success(card.value.is_pinned ? '已取消置顶' : '已置顶')
   }
 }
 
@@ -311,8 +315,10 @@ const handleEditSave = async (cardData) => {
   try {
     await cardsStore.updateCard(card.value.id, cardData)
     closeEditModal()
+    toastStore.success('编辑保存成功！')
   } catch (error) {
     console.error('更新卡片失败:', error)
+    toastStore.error('保存失败，请重试')
   }
 }
 
@@ -327,16 +333,20 @@ const addRelation = async () => {
     )
     newRelation.value.targetCardId = ''
     newRelation.value.relationType = ''
+    toastStore.success('关系添加成功！')
   } catch (error) {
     console.error('创建关系失败:', error)
+    toastStore.error('添加关系失败，请重试')
   }
 }
 
 const removeRelation = async (relationId) => {
   try {
     await relationsStore.deleteRelation(relationId)
+    toastStore.success('关系已删除')
   } catch (error) {
     console.error('删除关系失败:', error)
+    toastStore.error('删除失败，请重试')
   }
 }
 
