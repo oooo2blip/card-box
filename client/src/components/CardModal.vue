@@ -1,7 +1,6 @@
 <template>
   <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-    <div class="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] flex flex-col">
-      <!-- 头部 -->
+    <div class="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] flex flex-col">
       <div class="p-4 border-b border-gray-200 flex justify-between items-center">
         <h2 class="text-xl font-semibold text-gray-900">
           {{ isEdit ? '编辑卡片' : '新建卡片' }}
@@ -14,10 +13,8 @@
         </button>
       </div>
 
-      <!-- 表单 -->
       <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4">
         <div class="space-y-4">
-          <!-- 标题 -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">
               标题 <span class="text-red-500">*</span>
@@ -31,7 +28,6 @@
             />
           </div>
 
-          <!-- 类型 -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">
               类型
@@ -52,7 +48,6 @@
             </div>
           </div>
 
-          <!-- 标签 -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">
               标签
@@ -91,15 +86,13 @@
             </div>
           </div>
 
-          <!-- 内容 -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">
               内容 (Markdown)
+              <span class="text-xs text-gray-500 ml-2">使用 [[卡片标题]] 链接其他卡片</span>
             </label>
             
-            <!-- 格式工具栏 -->
             <div class="bg-gray-50 border border-gray-200 border-b-0 rounded-t-lg p-2 flex flex-wrap gap-1">
-              <!-- 文本格式 -->
               <div class="flex items-center gap-0.5">
                 <button
                   type="button"
@@ -129,7 +122,6 @@
 
               <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
 
-              <!-- 标题 -->
               <div class="flex items-center gap-0.5">
                 <button
                   type="button"
@@ -159,7 +151,6 @@
 
               <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
 
-              <!-- 列表 -->
               <div class="flex items-center gap-0.5">
                 <button
                   type="button"
@@ -181,7 +172,6 @@
 
               <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
 
-              <!-- 其他格式 -->
               <div class="flex items-center gap-0.5">
                 <button
                   type="button"
@@ -211,7 +201,6 @@
 
               <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
 
-              <!-- 链接和图片 -->
               <div class="flex items-center gap-0.5">
                 <button
                   type="button"
@@ -223,6 +212,14 @@
                 </button>
                 <button
                   type="button"
+                  @click="insertFormat('wikilink')"
+                  class="p-2 hover:bg-gray-200 rounded transition-colors bg-blue-50"
+                  title="双链引用 [[卡片标题]]"
+                >
+                  <span class="text-blue-600">[[]]</span>
+                </button>
+                <button
+                  type="button"
                   @click="insertFormat('image')"
                   class="p-2 hover:bg-gray-200 rounded transition-colors"
                   title="图片"
@@ -231,7 +228,6 @@
                 </button>
               </div>
 
-              <!-- 分隔线 -->
               <div class="w-px h-6 bg-gray-300 self-center mx-1"></div>
               <button
                 type="button"
@@ -243,17 +239,71 @@
               </button>
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
-              <div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="relative">
                 <div class="text-xs text-gray-500 mb-1">编辑</div>
-                <textarea
-                  ref="contentTextarea"
-                  v-model="formData.content"
-                  rows="12"
-                  class="w-full px-4 py-2 border border-gray-300 rounded-b-lg rounded-t-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm resize-none"
-                  placeholder="支持 Markdown 语法..."
-                  @keydown="handleKeydown"
-                ></textarea>
+                <div class="relative">
+                  <textarea
+                    ref="contentTextarea"
+                    v-model="formData.content"
+                    rows="14"
+                    class="w-full px-4 py-2 border border-gray-300 rounded-b-lg rounded-t-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm resize-none"
+                    placeholder="支持 Markdown 语法...
+使用 [[卡片标题]] 链接其他卡片"
+                    @keydown="handleKeydown"
+                    @input="handleInput"
+                    @blur="hideAutocomplete"
+                  ></textarea>
+                  
+                  <div
+                    v-if="showAutocomplete && autocompleteSuggestions.length > 0"
+                    class="absolute left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-10 max-h-48 overflow-y-auto"
+                  >
+                    <div
+                      v-for="(card, index) in autocompleteSuggestions"
+                      :key="card.id"
+                      @mousedown.prevent="selectSuggestion(card)"
+                      :class="[
+                        'px-3 py-2 cursor-pointer border-b border-gray-100 last:border-b-0',
+                        autocompleteHighlightIndex === index ? 'bg-blue-50' : 'hover:bg-gray-50'
+                      ]"
+                    >
+                      <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2">
+                          <span
+                            :class="[
+                              'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium',
+                              typeColorClasses[card.type]
+                            ]"
+                          >
+                            {{ typeLabels[card.type] }}
+                          </span>
+                          <span class="text-sm font-medium text-gray-900">{{ card.title }}</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                          <span
+                            v-for="tag in card.tags?.slice(0, 2)"
+                            :key="tag"
+                            class="text-xs text-gray-500"
+                          >
+                            #{{ tag }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      v-if="autocompleteSuggestions.length === 0 && autocompleteQuery"
+                      class="px-3 py-2 text-sm text-gray-500"
+                    >
+                      未找到匹配的卡片
+                    </div>
+                  </div>
+                </div>
+                
+                <div class="mt-2 text-xs text-gray-500">
+                  <span class="inline-flex items-center px-2 py-0.5 bg-blue-100 text-blue-800 rounded mr-2">提示</span>
+                  输入 [[ 会自动显示卡片标题补全建议
+                </div>
               </div>
               <div>
                 <div class="text-xs text-gray-500 mb-1">预览</div>
@@ -265,7 +315,6 @@
             </div>
           </div>
 
-          <!-- 收藏和置顶 -->
           <div class="flex items-center space-x-6">
             <label class="flex items-center space-x-2 cursor-pointer">
               <input
@@ -287,7 +336,6 @@
         </div>
       </form>
 
-      <!-- 底部操作 -->
       <div class="p-4 border-t border-gray-200 flex justify-end space-x-3">
         <button
           type="button"
@@ -308,7 +356,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useCardsStore } from '../stores/cards'
 import { marked } from 'marked'
 
@@ -339,6 +387,20 @@ const formData = ref({
   is_pinned: false
 })
 
+const showAutocomplete = ref(false)
+const autocompleteSuggestions = ref([])
+const autocompleteHighlightIndex = ref(0)
+const autocompleteQuery = ref('')
+const autocompleteStartPos = ref(0)
+let autocompleteTimeout = null
+
+const typeColorClasses = {
+  concept: 'bg-blue-100 text-blue-800',
+  idea: 'bg-green-100 text-green-800',
+  question: 'bg-purple-100 text-purple-800',
+  conclusion: 'bg-orange-100 text-orange-800'
+}
+
 if (props.card) {
   formData.value = {
     title: props.card.title || '',
@@ -352,7 +414,10 @@ if (props.card) {
 
 const renderedContent = computed(() => {
   if (!formData.value.content) return '<p class="text-gray-400">预览内容将显示在这里...</p>'
-  return marked(formData.value.content)
+  
+  let content = formData.value.content
+  content = cardsStore.renderWikiLinks(content, cardsStore.cards)
+  return marked(content)
 })
 
 const typeActiveClasses = {
@@ -382,6 +447,7 @@ const formatMap = {
   code: { prefix: '`', suffix: '`' },
   codeBlock: { prefix: '```\n', suffix: '\n```' },
   link: { prefix: '[', suffix: '](url)' },
+  wikilink: { prefix: '[[', suffix: ']]' },
   image: { prefix: '![', suffix: '](url)' },
   hr: { prefix: '---\n', suffix: '' }
 }
@@ -416,6 +482,10 @@ const insertFormat = async (formatType) => {
   await nextTick()
   textarea.focus()
   textarea.setSelectionRange(newCursorPos, newCursorPos)
+  
+  if (formatType === 'wikilink') {
+    checkAutocomplete()
+  }
 }
 
 const handleKeydown = (e) => {
@@ -430,6 +500,90 @@ const handleKeydown = (e) => {
         insertFormat('italic')
         break
     }
+  }
+  
+  if (showAutocomplete.value && autocompleteSuggestions.value.length > 0) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      autocompleteHighlightIndex.value = (autocompleteHighlightIndex.value + 1) % autocompleteSuggestions.value.length
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      autocompleteHighlightIndex.value = autocompleteHighlightIndex.value === 0 
+        ? autocompleteSuggestions.value.length - 1 
+        : autocompleteHighlightIndex.value - 1
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault()
+      if (autocompleteSuggestions.value[autocompleteHighlightIndex.value]) {
+        selectSuggestion(autocompleteSuggestions.value[autocompleteHighlightIndex.value])
+      }
+    } else if (e.key === 'Escape') {
+      hideAutocomplete()
+    }
+  }
+}
+
+const handleInput = () => {
+  checkAutocomplete()
+}
+
+const checkAutocomplete = async () => {
+  const textarea = contentTextarea.value
+  if (!textarea) return
+  
+  const cursorPos = textarea.selectionStart
+  const text = formData.value.content
+  
+  const lastTwoBrackets = text.substring(cursorPos - 2, cursorPos)
+  const beforeCursor = text.substring(0, cursorPos)
+  
+  const lastDoubleBracketIndex = beforeCursor.lastIndexOf('[[')
+  const lastCloseBracketIndex = beforeCursor.lastIndexOf(']]')
+  
+  if (lastDoubleBracketIndex > lastCloseBracketIndex) {
+    const query = beforeCursor.substring(lastDoubleBracketIndex + 2).trim()
+    autocompleteQuery.value = query
+    autocompleteStartPos.value = lastDoubleBracketIndex
+    
+    if (autocompleteTimeout) {
+      clearTimeout(autocompleteTimeout)
+    }
+    
+    autocompleteTimeout = setTimeout(async () => {
+      const suggestions = await cardsStore.autocompleteCards(query, 8)
+      autocompleteSuggestions.value = suggestions
+      autocompleteHighlightIndex.value = 0
+      showAutocomplete.value = suggestions.length > 0
+    }, 150)
+  } else {
+    hideAutocomplete()
+  }
+}
+
+const selectSuggestion = (card) => {
+  const textarea = contentTextarea.value
+  if (!textarea) return
+  
+  const beforeInsert = formData.value.content.substring(0, autocompleteStartPos.value)
+  const afterInsert = formData.value.content.substring(textarea.selectionStart)
+  
+  const newContent = beforeInsert + `[[${card.title}]]` + afterInsert
+  formData.value.content = newContent
+  
+  hideAutocomplete()
+  
+  nextTick(() => {
+    const newCursorPos = autocompleteStartPos.value + `[[${card.title}]]`.length
+    textarea.focus()
+    textarea.setSelectionRange(newCursorPos, newCursorPos)
+  })
+}
+
+const hideAutocomplete = () => {
+  showAutocomplete.value = false
+  autocompleteSuggestions.value = []
+  autocompleteQuery.value = ''
+  if (autocompleteTimeout) {
+    clearTimeout(autocompleteTimeout)
   }
 }
 

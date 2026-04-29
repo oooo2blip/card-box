@@ -5,14 +5,19 @@ const dataPath = path.join(__dirname, 'data.json');
 
 const defaultData = {
   cards: [],
-  card_relations: []
+  card_relations: [],
+  card_references: [],
+  card_versions: []
 };
 
 function loadData() {
   try {
     if (fs.existsSync(dataPath)) {
       const content = fs.readFileSync(dataPath, 'utf8');
-      return JSON.parse(content);
+      const data = JSON.parse(content);
+      if (!data.card_references) data.card_references = [];
+      if (!data.card_versions) data.card_versions = [];
+      return data;
     }
   } catch (err) {
     console.error('加载数据失败:', err);
@@ -175,6 +180,55 @@ class Database {
       return results;
     }
     
+    if (sqlLower.includes('from card_references')) {
+      let results = [...this.data.card_references];
+      
+      if (sqlLower.includes('where')) {
+        if (sqlLower.includes('from_card_id =')) {
+          const cardId = params.find(p => typeof p === 'string' && p.length > 10);
+          if (cardId) {
+            results = results.filter(ref => ref.from_card_id === cardId);
+          }
+        }
+        if (sqlLower.includes('to_card_id =')) {
+          const cardId = params.find(p => typeof p === 'string' && p.length > 10);
+          if (cardId) {
+            results = results.filter(ref => ref.to_card_id === cardId);
+          }
+        }
+      }
+      
+      if (mode === 'get') {
+        return results[0] || undefined;
+      }
+      
+      return results;
+    }
+    
+    if (sqlLower.includes('from card_versions')) {
+      let results = [...this.data.card_versions];
+      
+      if (sqlLower.includes('where')) {
+        if (sqlLower.includes('card_id =')) {
+          const cardId = params.find(p => typeof p === 'string' && p.length > 10);
+          if (cardId) {
+            results = results.filter(ver => ver.card_id === cardId);
+          }
+        }
+      }
+      
+      results.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      
+      if (mode === 'get') {
+        return results[0] || undefined;
+      }
+      
+      return results.map(ver => ({
+        ...ver,
+        tags: JSON.stringify(ver.tags || [])
+      }));
+    }
+    
     return mode === 'get' ? undefined : [];
   }
 
@@ -218,6 +272,46 @@ class Database {
         result.changes = 1;
         result.lastInsertRowid = id;
       }
+      
+      if (sqlLower.includes('into card_references')) {
+        const id = params[0];
+        const newReference = {
+          id: id,
+          from_card_id: params[1],
+          to_card_id: params[2],
+          referenced_title: params[3] || '',
+          created_at: params[4]
+        };
+        
+        const exists = this.data.card_references.some(
+          r => r.from_card_id === newReference.from_card_id && r.to_card_id === newReference.to_card_id
+        );
+        
+        if (!exists) {
+          this.data.card_references.push(newReference);
+          saveData(this.data);
+          result.changes = 1;
+          result.lastInsertRowid = id;
+        }
+      }
+      
+      if (sqlLower.includes('into card_versions')) {
+        const id = params[0];
+        const newVersion = {
+          id: id,
+          card_id: params[1],
+          version: params[2],
+          title: params[3] || '',
+          content: params[4] || '',
+          tags: JSON.parse(params[5] || '[]'),
+          created_at: params[6]
+        };
+        
+        this.data.card_versions.push(newVersion);
+        saveData(this.data);
+        result.changes = 1;
+        result.lastInsertRowid = id;
+      }
     }
 
     if (sqlLower.startsWith('update')) {
@@ -254,6 +348,14 @@ class Database {
           r => r.from_card_id !== cardId && r.to_card_id !== cardId
         );
         
+        this.data.card_references = this.data.card_references.filter(
+          r => r.from_card_id !== cardId && r.to_card_id !== cardId
+        );
+        
+        this.data.card_versions = this.data.card_versions.filter(
+          v => v.card_id !== cardId
+        );
+        
         if (result.changes > 0) {
           saveData(this.data);
         }
@@ -278,9 +380,52 @@ class Database {
           saveData(this.data);
         }
       }
+      
+      if (sqlLower.includes('card_references')) {
+        if (sqlLower.includes('where from_card_id')) {
+          const cardId = params[0];
+          const initialLength = this.data.card_references.length;
+          this.data.card_references = this.data.card_references.filter(
+            r => r.from_card_id !== cardId
+          );
+          result.changes = initialLength - this.data.card_references.length;
+        } else {
+          const refId = params[0];
+          const initialLength = this.data.card_references.length;
+          this.data.card_references = this.data.card_references.filter(r => r.id !== refId);
+          result.changes = initialLength - this.data.card_references.length;
+        }
+        
+        if (result.changes > 0) {
+          saveData(this.data);
+        }
+      }
+      
+      if (sqlLower.includes('card_versions')) {
+        if (sqlLower.includes('where card_id')) {
+          const cardId = params[0];
+          const initialLength = this.data.card_versions.length;
+          this.data.card_versions = this.data.card_versions.filter(
+            v => v.card_id !== cardId
+          );
+          result.changes = initialLength - this.data.card_versions.length;
+        } else {
+          const verId = params[0];
+          const initialLength = this.data.card_versions.length;
+          this.data.card_versions = this.data.card_versions.filter(v => v.id !== verId);
+          result.changes = initialLength - this.data.card_versions.length;
+        }
+        
+        if (result.changes > 0) {
+          saveData(this.data);
+        }
+      }
     }
 
-    if (sqlLower === 'delete from card_relations' || sqlLower === 'delete from cards') {
+    if (sqlLower === 'delete from card_relations' || 
+        sqlLower === 'delete from cards' ||
+        sqlLower === 'delete from card_references' ||
+        sqlLower === 'delete from card_versions') {
       if (sqlLower === 'delete from card_relations') {
         result.changes = this.data.card_relations.length;
         this.data.card_relations = [];
@@ -289,6 +434,16 @@ class Database {
         result.changes = this.data.cards.length;
         this.data.cards = [];
         this.data.card_relations = [];
+        this.data.card_references = [];
+        this.data.card_versions = [];
+      }
+      if (sqlLower === 'delete from card_references') {
+        result.changes = this.data.card_references.length;
+        this.data.card_references = [];
+      }
+      if (sqlLower === 'delete from card_versions') {
+        result.changes = this.data.card_versions.length;
+        this.data.card_versions = [];
       }
       saveData(this.data);
     }
@@ -306,6 +461,44 @@ class Database {
         }
       }
     });
+  }
+
+  getAllCards() {
+    return this.data.cards;
+  }
+
+  getAllReferences() {
+    return this.data.card_references;
+  }
+
+  getAllVersions() {
+    return this.data.card_versions;
+  }
+
+  getCardById(cardId) {
+    return this.data.cards.find(c => c.id === cardId);
+  }
+
+  getCardByTitle(title) {
+    return this.data.cards.find(c => c.title === title);
+  }
+
+  getBacklinks(cardId) {
+    return this.data.card_references.filter(ref => ref.to_card_id === cardId);
+  }
+
+  getForwardLinks(cardId) {
+    return this.data.card_references.filter(ref => ref.from_card_id === cardId);
+  }
+
+  getVersions(cardId) {
+    return this.data.card_versions
+      .filter(v => v.card_id === cardId)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }
+
+  getVersion(versionId) {
+    return this.data.card_versions.find(v => v.id === versionId);
   }
 }
 

@@ -1,15 +1,12 @@
 <template>
   <div>
-    <!-- 欢迎页面（仅在没有卡片且无筛选时显示） -->
     <WelcomePage
       v-if="showWelcomePage"
       @create="openCreateModal"
       @loadSample="loadSampleData"
     />
 
-    <!-- 正常卡片列表 -->
     <template v-else>
-      <!-- 顶部操作栏 -->
       <div class="flex justify-between items-center mb-6">
         <h1 class="text-2xl font-bold text-gray-900">卡片列表</h1>
         <div class="flex items-center space-x-3">
@@ -29,21 +26,33 @@
         </div>
       </div>
 
-      <!-- 搜索和筛选栏 -->
       <div class="bg-white rounded-lg shadow-sm p-4 mb-6">
         <div class="flex flex-wrap gap-4">
-          <!-- 搜索框 -->
           <div class="flex-1 min-w-64">
-            <input
-              v-model="filters.search"
-              @input="debouncedSearch"
-              type="text"
-              placeholder="搜索卡片标题或内容..."
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
+            <div class="relative">
+              <input
+                v-model="filters.search"
+                @input="handleSearchInput"
+                type="text"
+                placeholder="搜索卡片标题或内容..."
+                class="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+              <div
+                v-if="searchLoading"
+                class="absolute right-3 top-1/2 transform -translate-y-1/2"
+              >
+                <div class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-blue-600 border-t-transparent"></div>
+              </div>
+              <button
+                v-if="filters.search && !searchLoading"
+                @click="clearSearch"
+                class="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              >
+                ×
+              </button>
+            </div>
           </div>
 
-          <!-- 类型筛选 -->
           <select
             v-model="filters.type"
             @change="applyFilters"
@@ -55,7 +64,6 @@
             </option>
           </select>
 
-          <!-- 标签筛选 -->
           <select
             v-model="selectedTag"
             @change="toggleTag"
@@ -67,7 +75,6 @@
             </option>
           </select>
 
-          <!-- 收藏筛选 -->
           <label class="flex items-center space-x-2 cursor-pointer">
             <input
               v-model="filters.favorite"
@@ -78,7 +85,6 @@
             <span class="text-sm text-gray-700">仅收藏</span>
           </label>
 
-          <!-- 置顶筛选 -->
           <label class="flex items-center space-x-2 cursor-pointer">
             <input
               v-model="filters.pinned"
@@ -90,7 +96,6 @@
           </label>
         </div>
 
-        <!-- 已选标签 -->
         <div v-if="filters.tags.length > 0" class="flex flex-wrap gap-2 mt-3">
           <span class="text-sm text-gray-500">已选标签:</span>
           <span
@@ -110,22 +115,121 @@
         </div>
       </div>
 
-      <!-- 卡片列表 -->
-      <div v-if="loading" class="text-center py-12">
-        <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-600 border-t-transparent"></div>
-        <p class="mt-4 text-gray-500">加载中...</p>
+      <div v-if="filters.search && searchResults.length > 0">
+        <div class="mb-4 text-sm text-gray-500">
+          找到 <span class="font-medium text-gray-900">{{ searchResults.length }}</span> 个匹配结果
+        </div>
+        <div class="space-y-3">
+          <div
+            v-for="card in searchResults"
+            :key="card.id"
+            class="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow border border-gray-200 p-4"
+          >
+            <div class="flex items-start justify-between">
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center space-x-2 mb-2">
+                  <span v-if="card.is_pinned" class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
+                    📌 置顶
+                  </span>
+                  <span
+                    :class="[
+                      'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium',
+                      typeColorClasses[card.type]
+                    ]"
+                  >
+                    {{ typeLabels[card.type] }}
+                  </span>
+                  <span v-if="card.is_favorite" class="text-yellow-500">⭐</span>
+                </div>
+                <h3
+                  @click="viewCard(card)"
+                  class="text-lg font-semibold text-gray-900 cursor-pointer hover:text-blue-600 mb-2"
+                  v-html="card.title_highlighted || card.title"
+                ></h3>
+                <div
+                  v-if="card.snippet"
+                  class="text-gray-600 text-sm line-clamp-2 mb-3"
+                  v-html="card.snippet_highlighted || card.snippet"
+                ></div>
+                <div v-if="card.tags && card.tags.length > 0" class="flex flex-wrap gap-1">
+                  <span
+                    v-for="tag in card.tags"
+                    :key="tag"
+                    class="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-600 text-xs rounded"
+                  >
+                    #{{ tag }}
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center space-x-1 ml-4">
+                <button
+                  @click="toggleFavorite(card)"
+                  class="p-1 rounded hover:bg-gray-100 transition-colors"
+                  :title="card.is_favorite ? '取消收藏' : '收藏'"
+                >
+                  <span :class="card.is_favorite ? 'text-yellow-500' : 'text-gray-400'">
+                    {{ card.is_favorite ? '⭐' : '☆' }}
+                  </span>
+                </button>
+                <button
+                  @click="togglePinned(card)"
+                  class="p-1 rounded hover:bg-gray-100 transition-colors"
+                  :title="card.is_pinned ? '取消置顶' : '置顶'"
+                >
+                  <span :class="card.is_pinned ? 'text-yellow-500' : 'text-gray-400'">
+                    📌
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="mt-3 pt-3 border-t border-gray-100 flex justify-between items-center">
+              <span class="text-xs text-gray-400">
+                {{ formatDate(card.created_at) }}
+              </span>
+              <div class="flex items-center space-x-2">
+                <button
+                  @click="viewCard(card)"
+                  class="text-blue-600 hover:text-blue-700 text-sm"
+                >
+                  查看
+                </button>
+                <button
+                  @click="openEditModal(card)"
+                  class="text-gray-600 hover:text-gray-900 text-sm"
+                >
+                  编辑
+                </button>
+                <button
+                  @click="confirmDelete(card)"
+                  class="text-red-600 hover:text-red-700 text-sm"
+                >
+                  删除
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div v-else-if="cards.length === 0" class="text-center py-12 bg-white rounded-lg shadow-sm">
-        <div class="text-6xl mb-4">🔍</div>
-        <h3 class="text-lg font-medium text-gray-900 mb-2">没有找到匹配的卡片</h3>
-        <p class="text-gray-500 mb-4">请尝试调整筛选条件</p>
-        <button
-          @click="resetFilters"
-          class="text-blue-600 hover:text-blue-700"
-        >
-          清除所有筛选
-        </button>
+      <div v-else-if="loading">
+        <div class="text-center py-12">
+          <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-600 border-t-transparent"></div>
+          <p class="mt-4 text-gray-500">加载中...</p>
+        </div>
+      </div>
+
+      <div v-else-if="cards.length === 0">
+        <div class="text-center py-12 bg-white rounded-lg shadow-sm">
+          <div class="text-6xl mb-4">🔍</div>
+          <h3 class="text-lg font-medium text-gray-900 mb-2">没有找到匹配的卡片</h3>
+          <p class="text-gray-500 mb-4">请尝试调整筛选条件</p>
+          <button
+            @click="resetFilters"
+            class="text-blue-600 hover:text-blue-700"
+          >
+            清除所有筛选
+          </button>
+        </div>
       </div>
 
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -134,7 +238,6 @@
           :key="card.id"
           class="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow border border-gray-200"
         >
-          <!-- 卡片头部 -->
           <div class="p-4 border-b border-gray-100">
             <div class="flex items-start justify-between">
               <div class="flex-1 min-w-0">
@@ -184,12 +287,10 @@
             </div>
           </div>
 
-          <!-- 卡片内容预览 -->
           <div class="p-4">
             <p class="text-gray-600 text-sm line-clamp-3 mb-4" v-html="previewContent(card.content)">
             </p>
 
-            <!-- 标签 -->
             <div v-if="card.tags && card.tags.length > 0" class="flex flex-wrap gap-1 mb-3">
               <span
                 v-for="tag in card.tags"
@@ -200,13 +301,11 @@
               </span>
             </div>
 
-            <!-- 时间 -->
             <div class="text-xs text-gray-400">
               创建于 {{ formatDate(card.created_at) }}
             </div>
           </div>
 
-          <!-- 卡片操作 -->
           <div class="px-4 py-2 bg-gray-50 rounded-b-lg flex justify-end space-x-2">
             <button
               @click="viewCard(card)"
@@ -231,7 +330,6 @@
       </div>
     </template>
 
-    <!-- 创建/编辑卡片模态框 -->
     <CardModal
       v-if="showModal"
       :card="editingCard"
@@ -239,7 +337,6 @@
       @save="handleSave"
     />
 
-    <!-- 确认删除模态框 -->
     <div v-if="showDeleteConfirm" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4">
         <h3 class="text-lg font-semibold mb-4">确认删除</h3>
@@ -284,6 +381,8 @@ const toastStore = useToastStore()
 const allCards = computed(() => cardsStore.cards)
 const cards = computed(() => cardsStore.cards)
 const loading = computed(() => cardsStore.loading)
+const searchLoading = computed(() => cardsStore.searchLoading)
+const searchResults = computed(() => cardsStore.searchResults)
 const allTags = computed(() => cardsStore.allTags)
 const cardTypes = computed(() => cardsStore.cardTypes)
 const typeLabels = computed(() => cardsStore.typeLabels)
@@ -320,7 +419,7 @@ const sampleData = {
     {
       id: uuidv4(),
       title: '什么是知识卡片？',
-      content: '# 知识卡片的定义\n\n知识卡片是一种将信息碎片化整理的工具，每个卡片包含一个独立的知识点。\n\n## 特点\n\n- **原子化**：每个卡片只包含一个核心概念\n- **可连接**：卡片之间可以建立关系\n- **可追溯**：记录创建和修改时间\n\n> 知识卡片是构建个人知识管理系统的基础单元。',
+      content: '# 知识卡片的定义\n\n知识卡片是一种将信息碎片化整理的工具，每个卡片包含一个独立的知识点。\n\n## 特点\n\n- **原子化**：每个卡片只包含一个核心概念\n- **可连接**：卡片之间可以建立关系\n- **可追溯**：记录创建和修改时间\n\n> 知识卡片是构建个人知识管理系统的基础单元。\n\n你可以使用 [[如何有效使用标签系统？]] 来了解更多标签技巧。',
       tags: ['知识管理', '卡片盒笔记法'],
       type: 'concept',
       is_favorite: true,
@@ -331,7 +430,7 @@ const sampleData = {
     {
       id: uuidv4(),
       title: '如何有效使用标签系统？',
-      content: '# 标签使用技巧\n\n标签系统是知识管理中的重要工具，但使用不当反而会增加负担。\n\n## 最佳实践\n\n1. **少即是多**：不要为每个卡片都加太多标签\n2. **层次清晰**：使用命名空间如 `项目/XXX`\n3. **定期清理**：定期审查并合并重复标签\n\n```\n// 好的标签示例\n- 知识管理\n- 项目/2024年度计划\n- 待复习\n```',
+      content: '# 标签使用技巧\n\n标签系统是知识管理中的重要工具，但使用不当反而会增加负担。\n\n## 最佳实践\n\n1. **少即是多**：不要为每个卡片都加太多标签\n2. **层次清晰**：使用命名空间如 `项目/XXX`\n3. **定期清理**：定期审查并合并重复标签\n\n```\n// 好的标签示例\n- 知识管理\n- 项目/2024年度计划\n- 待复习\n```\n\n参考 [[什么是知识卡片？]] 了解基础知识。',
       tags: ['知识管理', '标签', '效率'],
       type: 'idea',
       is_favorite: false,
@@ -365,7 +464,6 @@ const sampleData = {
   relations: []
 }
 
-// 为示例数据添加关系
 const setupSampleRelations = () => {
   const cards = sampleData.cards
   
@@ -409,6 +507,23 @@ const loadSampleData = async () => {
   }
 }
 
+const handleSearchInput = () => {
+  if (searchTimeout) clearTimeout(searchTimeout)
+  searchTimeout = setTimeout(async () => {
+    if (filters.value.search.trim()) {
+      await cardsStore.searchCards(filters.value.search, 20)
+    } else {
+      applyFilters()
+    }
+  }, 300)
+}
+
+const clearSearch = () => {
+  filters.value.search = ''
+  cardsStore.searchResults = []
+  applyFilters()
+}
+
 const debouncedSearch = () => {
   if (searchTimeout) clearTimeout(searchTimeout)
   searchTimeout = setTimeout(() => {
@@ -436,6 +551,7 @@ const resetFilters = () => {
     pinned: false
   }
   selectedTag.value = ''
+  cardsStore.searchResults = []
   cardsStore.fetchCards()
 }
 
@@ -524,7 +640,9 @@ const viewCard = (card) => {
 
 const previewContent = (content) => {
   if (!content) return ''
-  const html = marked(content)
+  let processedContent = content
+  processedContent = cardsStore.renderWikiLinks(processedContent, allCards.value)
+  const html = marked(processedContent)
   return html
 }
 
